@@ -16,7 +16,8 @@ desc: |
   触发词：翻译 / 翻译成 / 译 / tr
 version: 0.2.0
 author: 小鲸鱼
-repo: https://github.com/bilibili/Index-Translate
+repo: https://github.com/gyx5019/astrbot_plugin_index_translate
+category: utility
 astrbot_version: ">=4.16,<5"
 support_platforms:
   - aiocqhttp
