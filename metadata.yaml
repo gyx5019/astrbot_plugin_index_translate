@@ -1,6 +1,6 @@
 name: astrbot_plugin_index_translate
 display_name: "B站 Index-Translate 翻译"
-short_desc: 翻译文本、图片和语音，图片走原生视觉零 OCR 依赖
+short_desc: 翻译文本、图片和语音
 desc: |
   基于 bilibili/Index-Translate 的免费公开 API。
 
