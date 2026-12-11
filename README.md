@@ -1,7 +1,7 @@
 # astrbot_plugin_index_translate
 
 [![AstrBot](https://img.shields.io/badge/AstrBot-%3E%3D4.16-blue)](https://github.com/AstrBotDevs/AstrBot)
-[![version](https://img.shields.io/badge/version-0.1.2-green)]()
+[![version](https://img.shields.io/badge/version-0.2.0-green)]()
 
 调用 **[bilibili/Index-Translate](https://github.com/bilibili/Index-Translate)** 免费公开 API 的 AstrBot 翻译插件。
 
@@ -18,7 +18,6 @@
 | 引用消息翻译 | 引用任意消息后只发 `翻译` |
 | 引用图片翻译 | 引用一张图后只发 `翻译` |
 | 直接发图 | 图片配一句 `翻译`（或引用带图消息再发 `翻译`） |
-| 图片回填成图 | 开启 `image_render` + 配好 OCR，直接发回一张「原文被替换成译文」的图 |
 | 语音翻译 | 引用一条语音后发 `翻译`，转文字 → 翻译 → 可选 TTS 念回来 |
 | 英文触发词 | `tr hello world` / `译 hello world` |
 
@@ -45,13 +44,6 @@
 | `timeout` | int | `90` | 单次请求超时（秒） |
 | `api_base` | string | `https://index-translate.bilibili.com/v1` | API 地址，自建可改 |
 | `show_usage` | bool | `false` | 是否在结果后附耗时/用量 |
-| `image_render` | bool | `false` | 图片翻译是否输出「回填译文的图」 |
-| `ocr_provider` | string | `cnocr` | OCR 用哪家：`cnocr` / `glm` |
-| `ocr_api_base` | string | 空 | cnocr 填服务地址；glm 留空则用官方地址 |
-| `ocr_api_key` | string | 空 | 选 `glm` 时必填 |
-| `ocr_api_path` | string | `/ocr` | cnocr 的接口路径 |
-| `ocr_timeout` | int | `60` | OCR 超时（秒） |
-| `render_font` | string | `/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc` | 回填文字用的字体 |
 | `voice_translate` | bool | `true` | 语音翻译总开关 |
 | `asr_api_base` | string | 空 | 语音转文字的接口地址（OpenAI 兼容） |
 | `asr_api_key` | string | 空 | 语音转文字的 API Key |
@@ -59,42 +51,14 @@
 | `voice_auto` | bool | `false` | 直接发语音就自动翻（不用配「翻译」） |
 | `voice_reply` | bool | `true` | 译文用 TTS 语音回一遍 |
 
-## 图片回填（可选）
+## 图片翻译
 
-默认关闭，图片翻译只输出文字。开启 `image_render` 并配好 OCR 后，会走这条路：
+官方 2026-10-10 起，Index-Translate 全系列（2B / 9B / 35B-A3B）原生支持端到端图文翻译：
+视觉编码器直接投影到语义空间，不需要任何外部 OCR 工具链。
 
-1. OCR 逐块拿到文字和坐标
-2. 各块拼成一个 JSON 一次性翻译（省调用；漏翻的逐块补翻）
-3. 按框擦掉原文（背景色从框外一圈采样，取中位色）
-4. 写入译文（字色按亮度自动选黑/白，自动折行、缩字号塞进框）
-5. 发回一张 `xxx_translated.png`
+插件做法就是把图转成 base64 data URL 丢给模型，直接拿回译文文字。图片最长边超过 2048px 时
+会用 Pillow（如果装了）缩一下再发，符合官方建议的 512~2048px 区间。
 
-任何一步失败都会自动退回文字输出，不会丢图。
-
-两种 OCR 二选一：
-
-**CnOCR（自己起服务）**
-
-```bash
-pip install "cnocr[serve]"
-cnocr serve -p 8501
-```
-
-然后 `ocr_provider = cnocr`，`ocr_api_base = http://127.0.0.1:8501`。
-
-**智谱 GLM-OCR**
-
-```http
-POST https://open.bigmodel.cn/api/paas/v4/layout_parsing
-Authorization: <你的 API Key>
-Content-Type: application/json
-
-{"model": "glm-ocr", "file": "<图片 URL 或 base64>"}
-```
-
-然后 `ocr_provider = glm`，`ocr_api_key = 你的 key`，`ocr_api_base` 留空即可。
-
-> 注意：`glm` 和 `cnocr` 都会返回坐标、能回填。两家的返回结构差很多，插件统一做了兼容：递归找「带文本 + 带坐标」的节点（`position` / `bbox_2d` / `bbox` 都认），坐标是 0~1 归一化还是像素会自动判断。
 
 ## 语音翻译
 
@@ -114,7 +78,6 @@ Content-Type: application/json
 1. 插件自己配 `asr_api_base` + `asr_api_key` + `asr_model`，直接打 OpenAI 兼容的 ASR 接口（推荐，实测阿里云 MaaS 网关用 `qwen3-asr-flash` 可通）
 2. 留空则会退回用 AstrBot 里绑定的 STT provider
 
-> 注意：AstrBot 自带的 `openai_whisper_api` 走 `/audio/transcriptions`，在 Qwen 这类只提供 `chat/completions` 的网关上会 404，那种情况请用第 1 种。
 
 TTS 走 AstrBot 里绑定的那个（如 `gemini_tts`）。
 
@@ -123,7 +86,6 @@ TTS 走 AstrBot 里绑定的那个（如 `gemini_tts`）。
 ```
 astrbot_plugin_index_translate/
 ├── main.py             入口：Star 类、消息路由、翻译主体
-├── ocr.py              OCR 与图片回填（cnocr / glm），mixin
 ├── voice.py            语音、音频（ASR → 翻译 → TTS），mixin
 ├── helpers.py          公共常量与纯函数（语言表、prompt、图片转 data URL、分段）
 ├── _conf_schema.json   配置定义
@@ -132,7 +94,7 @@ astrbot_plugin_index_translate/
 └── README.md
 
 ```
-OCR 和语音用 mixin 拆出去，方法仍挂在同一个 `self` 上，所以 `self._ocr()`、`self._voice_flow()` 这类调用不用改。
+语音用 mixin 拆出去，方法仍挂在同一个 `self` 上，所以 `self._voice_flow()` 这类调用不用改。
 
 ## 日志
 

@@ -7,10 +7,8 @@ OpenAI 兼容格式、免鉴权、无需 API Key。
 触发：翻译 xxx / 翻译成日语 xxx / 译 xxx / tr xxx
 引用消息后只发「翻译」→ 翻译被引用的文字或图片。
 
-图片有两种输出：
-  - 默认：把图丢给多模态模型，输出译文文字
-  - 开启 image_render 且配置了 ocr_api_base：先 OCR 拿到文字坐标，
-    擦掉原文把译文写回去，输出一张译好的图（CnOCR FastAPI，cnocr serve -p 8501）
+图片输出：把图丢给原生多模态模型（官方 2026-10-10 起全系列支持原生视觉），
+直接输出译文文字，零外部 OCR 依赖。
 """
 
 from __future__ import annotations
@@ -33,15 +31,15 @@ from .helpers import (
     TRIGGER,
     build_image_prompt,
     build_prompt,
+    fit_image,
     split_text,
     strip_think,
     to_data_url,
 )
-from .ocr import OcrMixin
 from .voice import VoiceMixin
 
 
-class IndexTranslatePlugin(OcrMixin, VoiceMixin, Star):
+class IndexTranslatePlugin(VoiceMixin, Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.config = config
@@ -49,8 +47,7 @@ class IndexTranslatePlugin(OcrMixin, VoiceMixin, Star):
     async def initialize(self):
         logger.info(
             f"[IndexTranslate] 已加载，模型 {self.config.get('model') or DEFAULT_MODEL}，"
-            f"默认目标语言 {self.config.get('target_lang') or 'en'}，"
-            f"图片回填 {'开' if self.config.get('image_render') else '关'}"
+            f"默认目标语言 {self.config.get('target_lang') or 'en'}"
         )
 
     # ---------------- 日志 ----------------
@@ -156,24 +153,6 @@ class IndexTranslatePlugin(OcrMixin, VoiceMixin, Star):
                 yield r
             return
 
-        # 图片 + 回填开关 + OCR 已就绪 → 输出译好的图
-        if images and self.config.get("image_render") and self._ocr_ready():
-            try:
-                translated_text, out_image = await self._translate_image_render(
-                    images[0], target, text
-                )
-            except Exception as e:
-                logger.error(f"[IndexTranslate] 图片回填失败，退回文字输出: {e}")
-                translated_text, out_image = None, None
-            if out_image:
-                if self.config.get("show_usage") and translated_text:
-                    yield event.plain_result(translated_text)
-                yield event.image_result(out_image)
-                return
-            if translated_text:
-                yield event.plain_result(translated_text)
-                return
-
         try:
             result = await self._translate(text, target, images[0] if images else None)
         except Exception as e:
@@ -197,9 +176,10 @@ class IndexTranslatePlugin(OcrMixin, VoiceMixin, Star):
         chunk = int(self.config.get("chunk_chars") or 0)
 
         if image_path:
+            # 官方 2026-10-10 起全系列原生支持端到端图片翻译（视觉编码器直连，零 OCR 依赖）
             content = [
                 {"type": "text", "text": build_image_prompt(target, text)},
-                {"type": "image_url", "image_url": {"url": to_data_url(image_path)}},
+                {"type": "image_url", "image_url": {"url": to_data_url(fit_image(image_path))}},
             ]
             return await self._post(base, model, content, max_tokens, timeout)
 
